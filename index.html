@@ -1,0 +1,652 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Quick Towing – Live Driver Tracker</title>
+
+<!-- Leaflet CSS -->
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<!-- Fonts -->
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700;800;900&family=DM+Sans:wght@400;500;600&display=swap" rel="stylesheet"/>
+
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+
+:root{
+  --navy:#07111f;
+  --blue:#1a3d7c;
+  --blue-bright:#1e56b0;
+  --blue-light:#eef4ff;
+  --accent:#f5a800;
+  --white:#ffffff;
+  --surface:#f2f6fc;
+  --border:#dde6f5;
+  --muted:#7a90b0;
+  --text:#101d30;
+  --success:#00c48c;
+  --danger:#e63946;
+  --radius:20px;
+}
+
+body{
+  font-family:'DM Sans',sans-serif;
+  background:var(--surface);
+  display:flex;
+  justify-content:center;
+  padding:24px 14px 40px;
+}
+
+/* ── CARD ── */
+.widget{
+  width:100%;max-width:680px;
+  background:var(--white);
+  border-radius:var(--radius);
+  overflow:hidden;
+  box-shadow:0 24px 70px rgba(7,17,31,.13),0 4px 14px rgba(7,17,31,.06);
+  animation:rise .5s cubic-bezier(.22,.68,0,1.15) both;
+}
+@keyframes rise{from{opacity:0;transform:translateY(24px)}to{opacity:1;transform:translateY(0)}}
+
+/* ── HEADER ── */
+.header{
+  background:linear-gradient(135deg,var(--navy) 0%,#0d2248 60%,var(--blue) 100%);
+  padding:26px 28px 22px;
+  position:relative;overflow:hidden;
+}
+.header::after{
+  content:'';position:absolute;bottom:-60px;right:-40px;
+  width:200px;height:200px;border-radius:50%;
+  background:radial-gradient(circle,rgba(245,168,0,.1),transparent 70%);
+}
+.h-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:4px;}
+.h-logo{display:flex;align-items:center;gap:10px;}
+.h-logo span{font-size:28px;}
+.h-brand{font-family:'Barlow Condensed',sans-serif;font-size:22px;font-weight:900;color:#fff;letter-spacing:-.2px;}
+.h-sub{font-size:12px;color:rgba(255,255,255,.45);margin-top:1px;}
+
+.live-badge{
+  display:flex;align-items:center;gap:6px;
+  background:rgba(0,196,140,.12);border:1px solid rgba(0,196,140,.3);
+  padding:5px 11px;border-radius:100px;
+}
+.live-dot{width:7px;height:7px;border-radius:50%;background:var(--success);animation:blink 1.6s infinite;}
+@keyframes blink{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.3;transform:scale(1.5)}}
+.live-txt{font-family:'Barlow Condensed',sans-serif;font-size:11px;font-weight:700;letter-spacing:1.5px;color:#5fffc8;text-transform:uppercase;}
+
+.h-desc{font-size:13px;color:rgba(255,255,255,.45);margin-top:10px;position:relative;z-index:1;}
+
+/* ── ETA BANNER ── */
+.eta-banner{
+  display:none;
+  background:linear-gradient(90deg,var(--navy),#0d2248);
+  padding:16px 28px;
+  align-items:center;gap:14px;
+  border-bottom:1px solid rgba(255,255,255,.05);
+}
+.eta-banner.show{display:flex;}
+.eta-icon{font-size:32px;}
+.eta-text{}
+.eta-time{
+  font-family:'Barlow Condensed',sans-serif;
+  font-size:32px;font-weight:900;color:var(--accent);letter-spacing:-.5px;
+}
+.eta-label{font-size:12px;color:rgba(255,255,255,.45);margin-top:1px;}
+.eta-dist{
+  margin-left:auto;text-align:right;
+}
+.eta-km{font-family:'Barlow Condensed',sans-serif;font-size:22px;font-weight:800;color:#fff;}
+.eta-km-label{font-size:11px;color:rgba(255,255,255,.35);}
+
+/* ── MAP ── */
+#map{
+  width:100%;height:380px;
+  background:#e8f0fe;
+  position:relative;
+}
+.map-overlay{
+  position:absolute;inset:0;z-index:1000;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  background:rgba(7,17,31,.65);backdrop-filter:blur(4px);
+  transition:opacity .4s;
+}
+.map-overlay.hidden{opacity:0;pointer-events:none;}
+.mo-icon{font-size:44px;margin-bottom:10px;}
+.mo-title{font-family:'Barlow Condensed',sans-serif;font-size:22px;font-weight:800;color:#fff;margin-bottom:6px;}
+.mo-sub{font-size:13px;color:rgba(255,255,255,.5);text-align:center;padding:0 20px;}
+.spinner{
+  width:36px;height:36px;border:3px solid rgba(255,255,255,.15);
+  border-top-color:var(--accent);border-radius:50%;
+  animation:spin .8s linear infinite;margin-bottom:12px;
+}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+/* ── BOTTOM PANEL ── */
+.panel{padding:22px 28px 28px;}
+
+/* location row */
+.loc-row{display:flex;gap:10px;margin-bottom:16px;align-items:flex-start;}
+.loc-pill{
+  flex:1;display:flex;align-items:center;gap:10px;
+  border:2px solid var(--border);border-radius:13px;
+  padding:12px 14px;background:var(--surface);
+  transition:border-color .2s;
+}
+.loc-pill.ready{border-color:var(--success);background:#f0fff9;}
+.loc-pill.err{border-color:var(--danger);background:#fff5f5;}
+.lp-icon{font-size:20px;flex-shrink:0;}
+.lp-body{flex:1;min-width:0;}
+.lp-title{font-size:12px;color:var(--muted);font-weight:500;}
+.lp-val{font-size:13px;font-weight:600;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px;}
+.loc-pill.ready .lp-val{color:#00925c;}
+
+.btn-gps{
+  flex-shrink:0;
+  padding:0 16px;height:52px;
+  background:var(--blue-bright);border:none;border-radius:12px;
+  font-family:'DM Sans',sans-serif;font-size:13px;font-weight:600;
+  color:#fff;cursor:pointer;white-space:nowrap;transition:all .2s;
+}
+.btn-gps:hover{background:#1648a0;transform:translateY(-1px);}
+.btn-gps:disabled{background:#c5d4ea;cursor:not-allowed;transform:none;}
+
+/* address input */
+.addr-wrap{position:relative;margin-bottom:16px;}
+.addr-icon{position:absolute;left:14px;top:50%;transform:translateY(-50%);font-size:18px;}
+.addr-input{
+  width:100%;padding:13px 14px 13px 42px;
+  border:2px solid var(--border);border-radius:13px;
+  font-family:'DM Sans',sans-serif;font-size:14px;color:var(--text);
+  background:var(--surface);outline:none;transition:border-color .2s;
+}
+.addr-input:focus{border-color:var(--blue-bright);background:#fff;}
+.addr-input::placeholder{color:var(--muted);}
+.addr-input.has-val{border-color:var(--success);}
+
+.suggestions{
+  position:absolute;top:calc(100% + 4px);left:0;right:0;
+  background:#fff;border:2px solid var(--border);border-radius:13px;
+  overflow:hidden;z-index:9999;
+  box-shadow:0 10px 28px rgba(7,17,31,.1);display:none;
+}
+.sug-item{
+  padding:11px 16px;cursor:pointer;
+  display:flex;align-items:center;gap:10px;
+  border-bottom:1px solid var(--border);transition:background .15s;
+  font-size:13px;
+}
+.sug-item:last-child{border-bottom:none;}
+.sug-item:hover{background:var(--blue-light);}
+.si-main{font-weight:600;color:var(--text);}
+.si-sub{font-size:11px;color:var(--muted);}
+
+/* track button */
+.btn-track{
+  width:100%;padding:16px;
+  background:var(--blue-bright);border:none;border-radius:14px;
+  font-family:'Barlow Condensed',sans-serif;font-size:20px;
+  font-weight:800;letter-spacing:.3px;color:#fff;
+  cursor:pointer;transition:all .2s;margin-bottom:14px;
+}
+.btn-track:hover:not(:disabled){background:#1648a0;transform:translateY(-1px);box-shadow:0 6px 20px rgba(30,86,176,.3);}
+.btn-track:disabled{background:#c5d4ea;cursor:not-allowed;}
+
+/* call button */
+.btn-call{
+  display:flex;align-items:center;justify-content:center;gap:10px;
+  width:100%;padding:17px;
+  background:linear-gradient(135deg,#f5a800,#e08f00);
+  border:none;border-radius:14px;
+  font-family:'Barlow Condensed',sans-serif;font-size:21px;
+  font-weight:800;color:var(--navy);text-decoration:none;
+  box-shadow:0 5px 24px rgba(245,168,0,.35);transition:all .2s;
+}
+.btn-call:hover{transform:translateY(-2px);box-shadow:0 9px 32px rgba(245,168,0,.5);}
+.call-icon{font-size:20px;animation:ring 2.5s infinite;}
+@keyframes ring{0%,100%{transform:rotate(0)}8%,24%{transform:rotate(-18deg)}16%,32%{transform:rotate(18deg)}40%{transform:rotate(0)}}
+
+.reset-btn{
+  display:block;width:100%;text-align:center;
+  margin-top:12px;font-size:12px;color:var(--muted);
+  background:none;border:none;cursor:pointer;text-decoration:underline;
+  font-family:'DM Sans',sans-serif;
+}
+.reset-btn:hover{color:var(--blue-bright);}
+
+/* status bar */
+.status-bar{
+  display:flex;align-items:center;gap:8px;
+  padding:10px 14px;border-radius:10px;
+  font-size:12px;font-weight:500;margin-bottom:14px;
+}
+.status-bar.info{background:var(--blue-light);color:var(--blue-bright);}
+.status-bar.warn{background:#fff8e6;color:#b07400;}
+.status-bar.err{background:#fff0f0;color:#c62828;}
+.status-bar.ok{background:#f0fff9;color:#00925c;}
+
+@media(max-width:480px){
+  #map{height:300px;}
+  .header{padding:20px 20px 16px;}
+  .panel{padding:18px 20px 24px;}
+  .eta-banner{padding:14px 20px;}
+  .eta-time{font-size:26px;}
+}
+</style>
+</head>
+<body>
+
+<div class="widget">
+
+  <!-- HEADER -->
+  <div class="header">
+    <div class="h-top">
+      <div class="h-logo">
+        <span>🚛</span>
+        <div>
+          <div class="h-brand">Quick Towing Toronto</div>
+          <div class="h-sub">Live Driver Location</div>
+        </div>
+      </div>
+      <div class="live-badge">
+        <div class="live-dot"></div>
+        <div class="live-txt">Live</div>
+      </div>
+    </div>
+    <div class="h-desc">See exactly where our driver is and how long until we reach you.</div>
+  </div>
+
+  <!-- ETA BANNER -->
+  <div class="eta-banner" id="etaBanner">
+    <div class="eta-icon">⏱️</div>
+    <div class="eta-text">
+      <div class="eta-time" id="etaTime">-- min</div>
+      <div class="eta-label">estimated arrival to your location</div>
+    </div>
+    <div class="eta-dist">
+      <div class="eta-km" id="etaKm">-- km</div>
+      <div class="eta-km-label">away</div>
+    </div>
+  </div>
+
+  <!-- MAP -->
+  <div style="position:relative;">
+    <div id="map"></div>
+    <div class="map-overlay" id="mapOverlay">
+      <div class="mo-icon">🗺️</div>
+      <div class="mo-title">Live Driver Map</div>
+      <div class="mo-sub">Enter your location below to see the driver and get your arrival time</div>
+    </div>
+  </div>
+
+  <!-- PANEL -->
+  <div class="panel">
+
+    <div class="status-bar info" id="statusBar">
+      📡 Share your location to see driver ETA
+    </div>
+
+    <!-- Location row -->
+    <div class="loc-row">
+      <div class="loc-pill" id="custPill">
+        <div class="lp-icon">📍</div>
+        <div class="lp-body">
+          <div class="lp-title">Your location</div>
+          <div class="lp-val" id="custVal">Not detected yet</div>
+        </div>
+      </div>
+      <button class="btn-gps" id="gpsBtn" onclick="detectGPS()">📡 Detect</button>
+    </div>
+
+    <!-- Destination address -->
+    <div class="addr-wrap">
+      <span class="addr-icon">🏁</span>
+      <input class="addr-input" id="addrInput" type="text"
+        placeholder="Or type your address (e.g. 400 King St W, Toronto)"
+        oninput="onAddrInput(this.value)" autocomplete="off">
+      <div class="suggestions" id="suggestions"></div>
+    </div>
+
+    <button class="btn-track" id="trackBtn" onclick="showRoute()" disabled>
+      📍 Show Driver on Map &amp; Get ETA
+    </button>
+
+    <a href="tel:6477025734" class="btn-call">
+      <span class="call-icon">📞</span> Call Now: 647-702-5734
+    </a>
+
+    <button class="reset-btn" onclick="resetAll()">↺ Reset</button>
+
+  </div>
+</div>
+
+<!-- Leaflet JS -->
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+<script>
+// ── CONFIG ──────────────────────────────────
+const SUPABASE_URL  = 'https://mglqsrmatrqfmuufpdpz.supabase.co'
+const SUPABASE_ANON = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im1nbHFzcm1hdHJxZm11dWZwZHB6Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzI2NDc4NTQsImV4cCI6MjA4ODIyMzg1NH0.rSGlt2vFGprvm6V0SNta6H8v_uDqxWn1QhLky0NCh40'
+const DRIVER_ID     = 'driver_1'
+const PHONE         = '6477025734'
+
+// ── STATE ────────────────────────────────────
+let map, driverMarker, customerMarker, routeLine
+let custLat = null, custLng = null
+let addrTimer = null
+let refreshTimer = null
+
+// ── RED TRUCK SVG ICON ───────────────────────
+const truckIcon = L.divIcon({
+  className: '',
+  html: `<div style="
+    width:48px;height:48px;
+    background:linear-gradient(135deg,#e63946,#c1121f);
+    border-radius:50% 50% 50% 8px;
+    display:flex;align-items:center;justify-content:center;
+    font-size:26px;
+    box-shadow:0 4px 16px rgba(230,57,70,.5);
+    border:3px solid #fff;
+    animation:truckPulse 2s infinite;
+  ">🚛</div>
+  <style>
+    @keyframes truckPulse{
+      0%,100%{box-shadow:0 4px 16px rgba(230,57,70,.5),0 0 0 0 rgba(230,57,70,.4)}
+      50%{box-shadow:0 4px 16px rgba(230,57,70,.5),0 0 0 12px rgba(230,57,70,0)}
+    }
+  </style>`,
+  iconSize: [48, 48],
+  iconAnchor: [24, 24],
+  popupAnchor: [0, -28],
+})
+
+const customerIcon = L.divIcon({
+  className: '',
+  html: `<div style="
+    width:40px;height:40px;
+    background:linear-gradient(135deg,#1e56b0,#0d2248);
+    border-radius:50%;
+    display:flex;align-items:center;justify-content:center;
+    font-size:20px;
+    box-shadow:0 4px 14px rgba(30,86,176,.5);
+    border:3px solid #fff;
+  ">📍</div>`,
+  iconSize: [40, 40],
+  iconAnchor: [20, 20],
+  popupAnchor: [0, -24],
+})
+
+// ── INIT MAP ─────────────────────────────────
+function initMap(lat, lng) {
+  if (map) return
+  map = L.map('map', { zoomControl: true }).setView([lat, lng], 12)
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    attribution: '© OpenStreetMap contributors',
+    maxZoom: 19,
+  }).addTo(map)
+}
+
+// ── FETCH DRIVER LOCATION ─────────────────────
+async function fetchDriverLocation() {
+  const res = await fetch(
+    `${SUPABASE_URL}/rest/v1/driver_locations?driver_id=eq.${DRIVER_ID}&select=lat,lng,updated_at&limit=1`,
+    { headers: { apikey: SUPABASE_ANON, Authorization: `Bearer ${SUPABASE_ANON}` } }
+  )
+  const data = await res.json()
+  if (!data || !data[0]) throw new Error('Driver location not found')
+  return data[0]
+}
+
+// ── GPS DETECT ────────────────────────────────
+function detectGPS() {
+  const btn  = document.getElementById('gpsBtn')
+  const pill = document.getElementById('custPill')
+  btn.disabled = true
+  btn.textContent = '⏳'
+  setStatus('info', '📡 Accessing your GPS…')
+
+  navigator.geolocation.getCurrentPosition(
+    async pos => {
+      custLat = pos.coords.latitude
+      custLng = pos.coords.longitude
+
+      // Reverse geocode
+      try {
+        const r = await fetch(`https://nominatim.openstreetmap.org/reverse?lat=${custLat}&lon=${custLng}&format=json`)
+        const d = await r.json()
+        const label = d.display_name.split(',').slice(0,3).join(', ')
+        document.getElementById('custVal').textContent = label
+      } catch {
+        document.getElementById('custVal').textContent = `${custLat.toFixed(4)}, ${custLng.toFixed(4)}`
+      }
+
+      pill.classList.add('ready')
+      btn.textContent = '🔄'
+      btn.disabled = false
+      document.getElementById('addrInput').value = ''
+      document.getElementById('addrInput').classList.remove('has-val')
+      checkReady()
+      setStatus('ok', '✅ Location detected! Tap the button below.')
+    },
+    err => {
+      setStatus('err', '⚠️ GPS blocked — type your address instead')
+      btn.textContent = '📡 Retry'
+      btn.disabled = false
+    },
+    { enableHighAccuracy: true, timeout: 12000 }
+  )
+}
+
+// ── ADDRESS AUTOCOMPLETE ──────────────────────
+function onAddrInput(val) {
+  custLat = null; custLng = null
+  document.getElementById('custPill').classList.remove('ready')
+  document.getElementById('custVal').textContent = 'Not detected yet'
+  checkReady()
+
+  const sug = document.getElementById('suggestions')
+  if (val.length < 3) { sug.style.display = 'none'; return }
+  clearTimeout(addrTimer)
+  addrTimer = setTimeout(() => fetchSuggestions(val), 420)
+}
+
+async function fetchSuggestions(q) {
+  try {
+    const r = await fetch(
+      `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(q + ', Ontario, Canada')}&format=json&limit=5&countrycodes=ca`
+    )
+    const items = await r.json()
+    const sug = document.getElementById('suggestions')
+    if (!items.length) { sug.style.display = 'none'; return }
+    sug.innerHTML = items.map((it,i) => {
+      const parts = it.display_name.split(',')
+      return `<div class="sug-item" onclick="pickAddr(${it.lat},${it.lon},'${encodeURIComponent(it.display_name)}')">
+        <span>📍</span>
+        <div><div class="si-main">${parts[0]}</div><div class="si-sub">${parts.slice(1,4).join(',').trim()}</div></div>
+      </div>`
+    }).join('')
+    sug.style.display = 'block'
+  } catch {}
+}
+
+function pickAddr(lat, lon, name) {
+  custLat = parseFloat(lat)
+  custLng = parseFloat(lon)
+  const label = decodeURIComponent(name).split(',').slice(0,3).join(', ')
+  document.getElementById('addrInput').value = label
+  document.getElementById('addrInput').classList.add('has-val')
+  document.getElementById('custVal').textContent = label
+  document.getElementById('custPill').classList.add('ready')
+  document.getElementById('suggestions').style.display = 'none'
+  checkReady()
+  setStatus('ok', '✅ Address selected! Tap the button below.')
+}
+
+document.addEventListener('click', e => {
+  if (!e.target.closest('.addr-wrap'))
+    document.getElementById('suggestions').style.display = 'none'
+})
+
+// ── CHECK READY ───────────────────────────────
+function checkReady() {
+  document.getElementById('trackBtn').disabled = (custLat === null)
+}
+
+// ── SHOW ROUTE ────────────────────────────────
+async function showRoute() {
+  const btn = document.getElementById('trackBtn')
+  btn.disabled = true
+  btn.textContent = '⏳ Fetching driver location…'
+  setStatus('info', '📡 Fetching live driver location…')
+
+  try {
+    const driver = await fetchDriverLocation()
+
+    // Init map if not already
+    if (!map) initMap(driver.lat, driver.lng)
+
+    // Hide overlay
+    document.getElementById('mapOverlay').classList.add('hidden')
+
+    // Place driver truck marker
+    if (driverMarker) driverMarker.remove()
+    driverMarker = L.marker([driver.lat, driver.lng], { icon: truckIcon })
+      .addTo(map)
+      .bindPopup('<b>🚛 Your Driver</b><br>Quick Towing Toronto<br>647-702-5734')
+      .openPopup()
+
+    // Place customer marker
+    if (customerMarker) customerMarker.remove()
+    customerMarker = L.marker([custLat, custLng], { icon: customerIcon })
+      .addTo(map)
+      .bindPopup('<b>📍 Your Location</b>')
+
+    btn.textContent = '⏳ Calculating route…'
+    setStatus('info', '🗺️ Calculating route…')
+
+    // Get route from OSRM (free, no key needed)
+    const osrmUrl = `https://router.project-osrm.org/route/v1/driving/${driver.lng},${driver.lat};${custLng},${custLat}?overview=full&geometries=geojson`
+    const routeRes = await fetch(osrmUrl)
+    const routeData = await routeRes.json()
+
+    if (routeData.routes && routeData.routes[0]) {
+      const route    = routeData.routes[0]
+      const coords   = route.geometry.coordinates.map(c => [c[1], c[0]])
+      const distKm   = (route.distance / 1000).toFixed(1)
+      const durMin   = Math.ceil(route.duration / 60)
+
+      // Draw route line
+      if (routeLine) routeLine.remove()
+      routeLine = L.polyline(coords, {
+        color: '#1e56b0',
+        weight: 5,
+        opacity: .85,
+        dashArray: '10,6',
+      }).addTo(map)
+
+      // Fit map to show both markers + route
+      const bounds = L.latLngBounds([
+        [driver.lat, driver.lng],
+        [custLat, custLng]
+      ])
+      map.fitBounds(bounds, { padding: [50, 50] })
+
+      // Show ETA banner
+      document.getElementById('etaTime').textContent = `${durMin} min`
+      document.getElementById('etaKm').textContent   = `${distKm} km`
+      document.getElementById('etaBanner').classList.add('show')
+
+      setStatus('ok', `✅ Driver is ${distKm} km away — arriving in ~${durMin} minutes`)
+
+      // Auto-refresh every 30s
+      clearInterval(refreshTimer)
+      refreshTimer = setInterval(() => refreshDriverPosition(), 30000)
+
+    } else {
+      // Route failed — just show markers
+      const distKm = haversineKm(driver.lat, driver.lng, custLat, custLng).toFixed(1)
+      const durMin = Math.ceil(distKm / 0.5) // rough 30km/h city estimate
+      document.getElementById('etaTime').textContent = `~${durMin} min`
+      document.getElementById('etaKm').textContent   = `${distKm} km`
+      document.getElementById('etaBanner').classList.add('show')
+      map.fitBounds([[driver.lat, driver.lng],[custLat, custLng]], { padding:[50,50] })
+      setStatus('ok', `✅ Driver is ~${distKm} km away`)
+    }
+
+  } catch (err) {
+    setStatus('err', '⚠️ Could not fetch driver location. Please call us directly.')
+    console.error(err)
+  }
+
+  btn.textContent = '🔄 Refresh Location'
+  btn.disabled = false
+}
+
+// ── REFRESH DRIVER POSITION ───────────────────
+async function refreshDriverPosition() {
+  try {
+    const driver = await fetchDriverLocation()
+    if (!driverMarker) return
+
+    driverMarker.setLatLng([driver.lat, driver.lng])
+
+    // Recalculate ETA
+    if (custLat) {
+      const osrmUrl = `https://router.project-osrm.org/route/v1/driving/${driver.lng},${driver.lat};${custLng},${custLat}?overview=full&geometries=geojson`
+      const routeRes = await fetch(osrmUrl)
+      const routeData = await routeRes.json()
+      if (routeData.routes?.[0]) {
+        const distKm = (routeData.routes[0].distance / 1000).toFixed(1)
+        const durMin = Math.ceil(routeData.routes[0].duration / 60)
+        document.getElementById('etaTime').textContent = `${durMin} min`
+        document.getElementById('etaKm').textContent   = `${distKm} km`
+        if (routeLine) {
+          routeLine.remove()
+          const coords = routeData.routes[0].geometry.coordinates.map(c => [c[1],c[0]])
+          routeLine = L.polyline(coords, { color:'#1e56b0', weight:5, opacity:.85, dashArray:'10,6' }).addTo(map)
+        }
+        setStatus('ok', `✅ Updated — driver ${distKm} km away, ~${durMin} min ETA`)
+      }
+    }
+  } catch {}
+}
+
+// ── HELPERS ───────────────────────────────────
+function setStatus(type, msg) {
+  const el = document.getElementById('statusBar')
+  el.className = `status-bar ${type}`
+  el.textContent = msg
+}
+
+function haversineKm(lat1, lon1, lat2, lon2) {
+  const R = 6371, r = d => d * Math.PI / 180
+  const dLat = r(lat2-lat1), dLon = r(lon2-lon1)
+  const a = Math.sin(dLat/2)**2 + Math.cos(r(lat1))*Math.cos(r(lat2))*Math.sin(dLon/2)**2
+  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a))
+}
+
+function resetAll() {
+  clearInterval(refreshTimer)
+  custLat = null; custLng = null
+  document.getElementById('custPill').classList.remove('ready')
+  document.getElementById('custVal').textContent = 'Not detected yet'
+  document.getElementById('gpsBtn').textContent = '📡 Detect'
+  document.getElementById('gpsBtn').disabled = false
+  document.getElementById('addrInput').value = ''
+  document.getElementById('addrInput').classList.remove('has-val')
+  document.getElementById('trackBtn').disabled = true
+  document.getElementById('trackBtn').textContent = '📍 Show Driver on Map & Get ETA'
+  document.getElementById('etaBanner').classList.remove('show')
+  document.getElementById('mapOverlay').classList.remove('hidden')
+  setStatus('info', '📡 Share your location to see driver ETA')
+  if (driverMarker) { driverMarker.remove(); driverMarker = null }
+  if (customerMarker) { customerMarker.remove(); customerMarker = null }
+  if (routeLine) { routeLine.remove(); routeLine = null }
+}
+
+// Init map with GTA center on load
+window.addEventListener('load', () => {
+  initMap(43.7315, -79.7624)
+})
+</script>
+</body>
+</html>
