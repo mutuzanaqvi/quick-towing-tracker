@@ -646,7 +646,17 @@ function resetAll() {
 // Init map with GTA center on load
 window.addEventListener('load', () => {
   initMap(43.7315, -79.7624)
+  sendHeight()
 })
+
+// ── AUTO RESIZE for iframe embedding ─────────
+function sendHeight() {
+  const h = document.body.scrollHeight
+  window.parent.postMessage({ type: 'qt-resize', height: h }, '*')
+}
+// Send height on any DOM change
+const ro = new ResizeObserver(() => sendHeight())
+ro.observe(document.body)
 </script>
 </body>
 </html>
